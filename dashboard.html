@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>NVD — Análisis Probabilístico de Vulnerabilidades</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="dashboard.css"/>
+</head>
+<body>
+
+<!-- Loading Overlay -->
+<div id="loading-overlay" class="hidden">
+  <div class="loading-text" id="loading-msg">Cargando datos...</div>
+  <div class="loading-bar-track"><div class="loading-bar-fill"></div></div>
+</div>
+
+<!-- ════ HEADER ════ -->
+<header class="nvd-header">
+  <div class="header-left">
+    <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Abrir panel lateral" aria-expanded="false">
+      <svg viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true">
+        <path d="M4 6h24v2H4zm0 9h24v2H4zm0 9h24v2H4z"/>
+      </svg>
+    </button>
+    <!-- Simplified IBM stripe logo -->
+    <div class="ibm-logo" title="IBM Carbon Design System">
+      <div class="ibm-stripe-group">
+        <div class="s long"></div><div class="s short"></div>
+        <div class="s long"></div><div class="s short"></div>
+        <div class="s long"></div><div class="s short"></div>
+        <div class="s long"></div><div class="s short"></div>
+      </div>
+    </div>
+    <div class="header-sep"></div>
+    <span class="header-wordmark"><strong>NVD</strong> Dashboard</span>
+    <div class="header-sep"></div>
+    <span class="header-subtitle">Análisis Probabilístico de Vulnerabilidades</span>
+  </div>
+  <div class="header-right">
+    <span class="file-status" id="file-status">sin datos</span>
+    <input type="file" id="json-file-input" accept=".json"/>
+    <button class="btn btn-ghost" id="demo-btn" onclick="loadDemoData()">Demo</button>
+    <button class="btn btn-primary" onclick="document.getElementById('json-file-input').click()">
+      Cargar nvd_data.json
+    </button>
+  </div>
+</header>
+
+<!-- ════ MAIN ════ -->
+<div class="nvd-main">
+
+  <!-- ── Empty State ── -->
+  <div id="empty-state">
+    <div class="drop-icon">
+      <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M26 15H22V9l-6-6H6a2 2 0 0 0-2 2v22a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2v-12zm-10-9.2L21.2 11H16V5.8z" fill="currentColor" opacity=".4"/>
+        <path d="M21 23h-4v-4h-2v4h-4v2h4v4h2v-4h4v-2z" fill="currentColor"/>
+      </svg>
+    </div>
+    <div class="empty-title">Carga tu archivo de datos NVD</div>
+    <div class="empty-body">
+      Genera el JSON con el script Python, luego cárgalo aquí.<br/>
+      O arrastra y suelta el archivo en cualquier parte de la página.
+    </div>
+
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('json-file-input').click()">
+      <div class="drop-zone__main">Arrastra nvd_data.json aquí</div>
+      <div class="drop-zone__sub">o click para seleccionar</div>
+    </div>
+
+    <div class="code-block">
+      <span class="comment">#Primero consulta los datos del NVD con el script Python:</span><br/>
+      <span class="cmd">python nvd_fetcher.py</span><br/>
+      <br/>
+      <span class="comment"># Este comando pon el dashboard en un servidor local</span><br/>
+      <span class="cmd">python -m http.server 8000</span><br/>
+      <span class="comment"># → abre http://localhost:8000/dashboard.html</span>
+    </div>
+
+    <div class="empty-actions">
+      <button class="btn btn-primary" onclick="loadDemoData()">Ver con datos demo</button>
+    </div>
+  </div>
+
+  <!-- ── Dashboard ── -->
+  <div id="dashboard">
+
+    <!-- Page Header -->
+    <div class="page-header">
+      <div class="page-header__eyebrow" id="ph-eyebrow">FUENTE: NVD API v2.0</div>
+      <h1 class="page-header__title">Análisis Probabilístico de Vulnerabilidades</h1>
+      <div class="page-header__meta">
+        <div class="meta-item"><div class="meta-dot"></div><span id="ph-source">National Vulnerability Database</span></div>
+        <div class="meta-item">Generado: <span id="ph-gen"></span></div>
+        <div class="meta-item">Registros con CVSS3: <span id="ph-cvss"></span></div>
+      </div>
+    </div>
+
+    <!-- Stat Tiles -->
+    <div class="stat-row">
+      <div class="stat-tile t-total">
+        <div class="stat-label">Total CVEs</div>
+        <div class="stat-value" id="st-total">—</div>
+        <div class="stat-sub" id="st-total-sub"></div>
+      </div>
+      <div class="stat-tile t-score">
+        <div class="stat-label">Score Promedio CVSS3</div>
+        <div class="stat-value" id="st-score">—</div>
+        <div class="stat-sub" id="st-score-sub"></div>
+      </div>
+      <div class="stat-tile t-crit">
+        <div class="stat-label">Críticos</div>
+        <div class="stat-value" id="st-crit">—</div>
+        <div class="stat-sub" id="st-crit-sub"></div>
+      </div>
+      <div class="stat-tile t-high">
+        <div class="stat-label">Altos</div>
+        <div class="stat-value" id="st-high">—</div>
+        <div class="stat-sub" id="st-high-sub"></div>
+      </div>
+    </div>
+
+    <!-- ── CALCULADORA DE VULNERABILIDAD PERSONAL ── -->
+    <div class="tile full-row" id="vuln-calc-tile">
+      <div class="tile-title">
+        ¿Qué tan vulnerable eres?
+        <span class="prob-badge badge-bayes">Bayes</span>
+        <span class="prob-badge badge-combo">C(n,r)</span>
+        <span class="prob-badge badge-cond">P(B|A)</span>
+      </div>
+      <div class="tile-subtitle">
+        Selecciona tu infraestructura y condiciones de exposición — calculamos tu perfil de riesgo probabilístico personalizado
+      </div>
+
+      <div class="calc-layout">
+
+        <!-- LEFT: controls -->
+        <div class="calc-controls">
+
+          <div class="calc-field">
+            <label class="calc-label">
+              <span class="calc-label-num">01</span>
+              Vendor / Infraestructura principal
+            </label>
+            <div class="calc-select-wrap">
+              <select id="calc-vendor" class="calc-select">
+                <option value="">— Selecciona —</option>
+              </select>
+            </div>
+            <div class="calc-hint">Basado en distribución de CVEs por proveedor en el dataset actual</div>
+          </div>
+
+          <div class="calc-field">
+            <label class="calc-label">
+              <span class="calc-label-num">02</span>
+              Vector de exposición de tu red
+            </label>
+            <div class="calc-radio-group" id="calc-av-group">
+              <label class="calc-radio"><input type="radio" name="calc-av" value="NETWORK" checked/><span>NETWORK — Expuesto a internet</span></label>
+              <label class="calc-radio"><input type="radio" name="calc-av" value="ADJACENT"/><span>ADJACENT — Red interna / LAN</span></label>
+              <label class="calc-radio"><input type="radio" name="calc-av" value="LOCAL"/><span>LOCAL — Solo acceso físico local</span></label>
+              <label class="calc-radio"><input type="radio" name="calc-av" value="PHYSICAL"/><span>PHYSICAL — Requiere contacto físico</span></label>
+            </div>
+          </div>
+
+          <div class="calc-field">
+            <label class="calc-label">
+              <span class="calc-label-num">03</span>
+              Gestión de privilegios en tu entorno
+            </label>
+            <div class="calc-radio-group" id="calc-pr-group">
+              <label class="calc-radio"><input type="radio" name="calc-pr" value="NONE" checked/><span>NONE — Sin autenticación requerida</span></label>
+              <label class="calc-radio"><input type="radio" name="calc-pr" value="LOW"/><span>LOW — Usuarios básicos autenticados</span></label>
+              <label class="calc-radio"><input type="radio" name="calc-pr" value="HIGH"/><span>HIGH — Solo administradores</span></label>
+            </div>
+          </div>
+
+          <div class="calc-field">
+            <label class="calc-label">
+              <span class="calc-label-num">04</span>
+              ¿Tienes parches y actualizaciones al día?
+            </label>
+            <div class="calc-radio-group">
+              <label class="calc-radio"><input type="radio" name="calc-patch" value="no" checked/><span>No — Actualizaciones pendientes</span></label>
+              <label class="calc-radio"><input type="radio" name="calc-patch" value="partial"/><span>Parcial — Algunos sistemas actualizados</span></label>
+              <label class="calc-radio"><input type="radio" name="calc-patch" value="yes"/><span>Sí — Siempre actualizado</span></label>
+            </div>
+          </div>
+
+          <button class="calc-btn" id="calc-btn" onclick="runCalculator()">
+            <svg viewBox="0 0 32 32" fill="currentColor" width="16" height="16"><path d="M16 2a14 14 0 1 0 14 14A14 14 0 0 0 16 2zm0 26a12 12 0 1 1 12-12 12 12 0 0 1-12 12zm1-7h-2v-6h-2V13h4zm-1-10a1.5 1.5 0 1 1 1.5-1.5A1.5 1.5 0 0 1 16 11z"/></svg>
+            Calcular mi perfil de riesgo
+          </button>
+        </div>
+
+        <!-- RIGHT: result panel -->
+        <div class="calc-result" id="calc-result">
+          <div class="calc-result-empty">
+            <svg viewBox="0 0 32 32" fill="none" width="40" height="40">
+              <circle cx="16" cy="16" r="14" stroke="var(--cds-border-subtle-02)" stroke-width="1.5"/>
+              <path d="M10 16h12M16 10v12" stroke="var(--cds-border-subtle-02)" stroke-width="1.5"/>
+            </svg>
+            <span>Selecciona tu infraestructura<br/>y presiona Calcular</span>
+          </div>
+        </div>
+
+      </div><!-- /.calc-layout -->
+    </div><!-- /#vuln-calc-tile -->
+
+    <!-- Row 1: Severity Donut + Score Histogram -->
+    <div class="grid-2-1">
+      <div class="tile">
+        <div class="tile-title">Distribución por Severidad <span class="prob-badge badge-axiom">Axiomas 1–3</span></div>
+        <div class="tile-subtitle">P(Severidad) marginal — Ω = {CRITICAL, HIGH, MEDIUM, LOW, NONE, UNKNOWN}</div>
+        <div class="canvas-wrap-sm">
+          <canvas id="chart-donut"></canvas>
+        </div>
+        <div class="sev-legend" id="sev-legend"></div>
+        <div class="axiom-verify" id="axiom-verify">
+          <div class="axiom-title">Verificación de Axiomas de Probabilidad</div>
+          <div class="axiom-line">
+            <span class="axiom-check">✓</span>
+            <span class="axiom-formula">Axioma 1 — ∀s, P(s) ≥ 0</span>
+            <span class="axiom-val">Todas ≥ 0</span>
+          </div>
+          <div class="axiom-line">
+            <span class="axiom-check" id="ax2-check">✓</span>
+            <span class="axiom-formula">Axioma 2 — Σ P(si) = 1</span>
+            <span class="axiom-val" id="ax2-val">—</span>
+          </div>
+          <div class="axiom-line">
+            <span class="axiom-check">✓</span>
+            <span class="axiom-formula">Axioma 3 — P(CRIT ∪ HIGH) = P(CRIT) + P(HIGH)</span>
+            <span class="axiom-val" id="ax3-val">—</span>
+          </div>
+        </div>
+      </div>
+      <div class="tile">
+        <div class="tile-title">Distribución de Scores CVSS3 <span class="prob-badge badge-var">Variable Aleatoria</span></div>
+        <div class="tile-subtitle">f(x) — Función de densidad de frecuencia · Score como variable aleatoria continua</div>
+        <div class="canvas-wrap-md">
+          <canvas id="chart-histogram"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 2: Monthly Time Series (full width) -->
+    <div class="tile full-row">
+      <div class="tile-title">Tendencia Mensual de Vulnerabilidades <span class="prob-badge badge-var">Variable Aleatoria Temporal</span></div>
+      <div class="tile-subtitle">CVEs publicados por mes · X_t = variable aleatoria en el tiempo t</div>
+      <div class="canvas-wrap-ts">
+        <canvas id="chart-timeseries"></canvas>
+      </div>
+    </div>
+
+    <!-- Row 3: Attack Vector + Complexity + Privileges -->
+    <div class="grid-3">
+      <div class="tile">
+        <div class="tile-title">Vector de Ataque <span class="prob-badge badge-marginal">P(AV) Marginal</span></div>
+        <div class="tile-subtitle">Método de acceso requerido para la explotación</div>
+        <div class="canvas-wrap-sm">
+          <canvas id="chart-av"></canvas>
+        </div>
+      </div>
+      <div class="tile">
+        <div class="tile-title">Complejidad del Ataque <span class="prob-badge badge-marginal">P(AC) Marginal</span></div>
+        <div class="tile-subtitle">Condiciones necesarias para explotación</div>
+        <div class="canvas-wrap-sm">
+          <canvas id="chart-ac"></canvas>
+        </div>
+      </div>
+      <div class="tile">
+        <div class="tile-title">Privilegios Requeridos <span class="prob-badge badge-marginal">P(PR) Marginal</span></div>
+        <div class="tile-subtitle">Nivel de acceso previo necesario</div>
+        <div class="canvas-wrap-sm">
+          <canvas id="chart-pr"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Independence Test -->
+    <div class="tile full-row">
+      <div class="tile-title">Independencia de Eventos <span class="prob-badge badge-indep">Independencia</span></div>
+      <div class="tile-subtitle">
+        Eventos A = {AV:NETWORK} · B = {AC:LOW} — ¿Son independientes?
+        Si P(A∩B) ≈ P(A)·P(B) → independientes · Diferencia significativa → dependientes
+      </div>
+      <div id="independence-display"></div>
+    </div>
+
+    <!-- Probabilities Section -->
+    <div class="section-label">Probabilidades Calculadas — Distribución de la Variable Aleatoria</div>
+    <div class="prob-row">
+      <div class="prob-card">
+        <div class="prob-card__eyebrow">P(Red Explotable) <span class="prob-badge badge-marginal" style="font-size:9px">Marginal</span></div>
+        <div class="prob-card__val" id="p-network">—</div>
+        <div class="prob-card__desc">P(AV = NETWORK) — Probabilidad marginal de que una vulnerabilidad sea explotable vía red sin acceso físico.</div>
+        <div class="prob-bar-track"><div class="prob-bar-fill" id="pb-network"></div></div>
+      </div>
+      <div class="prob-card">
+        <div class="prob-card__eyebrow">P(Baja Complejidad) <span class="prob-badge badge-marginal" style="font-size:9px">Marginal</span></div>
+        <div class="prob-card__val" id="p-lowcomp">—</div>
+        <div class="prob-card__desc">P(AC = LOW) — No se requieren condiciones especiales para explotar la vulnerabilidad.</div>
+        <div class="prob-bar-track"><div class="prob-bar-fill" id="pb-lowcomp"></div></div>
+      </div>
+      <div class="prob-card">
+        <div class="prob-card__eyebrow">P(Impacto CIA Alto) <span class="prob-badge badge-indep" style="font-size:9px">Intersección</span></div>
+        <div class="prob-card__val" id="p-cia">—</div>
+        <div class="prob-card__desc">P(C=HIGH ∩ I=HIGH ∩ A=HIGH) — Probabilidad de impacto máximo en los tres pilares CIA simultáneamente.</div>
+        <div class="prob-bar-track"><div class="prob-bar-fill" id="pb-cia"></div></div>
+      </div>
+      <div class="prob-card">
+        <div class="prob-card__eyebrow">E[Score CVSS3] <span class="prob-badge badge-var" style="font-size:9px">E[X]</span></div>
+        <div class="prob-card__val" id="p-expected">—</div>
+        <div class="prob-card__desc">Valor esperado E[X] del score CVSS3. Mediana Q2: <strong id="p-median">—</strong> · σ = <strong id="p-std">—</strong> · Var[X] = <strong id="p-var">—</strong></div>
+        <div class="prob-bar-track"><div class="prob-bar-fill" id="pb-expected" style="background:var(--dv-02)"></div></div>
+      </div>
+    </div>
+
+    <!-- Conditional Probability Matrix -->
+    <div class="tile full-row">
+      <div class="tile-title">Probabilidad Condicional — P(AV | Severidad) <span class="prob-badge badge-cond">P(B|A)</span></div>
+      <div class="tile-subtitle">Dado que una vulnerabilidad tiene cierta severidad, ¿cuál es la probabilidad de cada vector de ataque? · Regla: P(AV|S) = P(AV∩S) / P(S)</div>
+      <div class="matrix-scroll" id="matrix-container">
+        <table class="matrix-tbl" id="matrix-table"></table>
+      </div>
+    </div>
+
+    <!-- Bayes Theorem -->
+    <div class="tile full-row">
+      <div class="tile-title">Teorema de Bayes — P(Severidad | AV:Network) <span class="prob-badge badge-bayes">Bayes</span></div>
+      <div class="tile-subtitle">Probabilidad posterior: dado que el vector es NETWORK, ¿cuál es la probabilidad de cada nivel de severidad? · P(S|AV:N) = P(AV:N|S)·P(S) / P(AV:N)</div>
+      <div id="bayes-display"></div>
+    </div>
+
+    <!-- Score Percentiles -->
+    <div class="tile full-row">
+      <div class="tile-title">Percentiles · Deciles · Cuartiles del Score CVSS3 <span class="prob-badge badge-percentil">F⁻¹(p)</span></div>
+      <div class="tile-subtitle">Función cuantil inversa — Q1 = p25 · Q2 = p50 (mediana) · Q3 = p75 · IQR = Q3−Q1</div>
+      <div class="pct-list" id="pct-list"></div>
+    </div>
+
+    <!-- Combinatorial Analysis -->
+    <div class="tile full-row">
+      <div class="tile-title">Análisis Combinatorio <span class="prob-badge badge-combo">C(n,r)</span></div>
+      <div class="tile-subtitle">
+        ¿Si se seleccionan 2 CVEs al azar del dataset, cuál es P(ambos sean críticos)? · C(n,r) = n! / [r!(n−r)!] · Distribución Hipergeométrica
+      </div>
+      <div id="combo-display"></div>
+    </div>
+
+    <!-- Row: CWE table + Vendor chart -->
+    <div class="grid-2">
+      <div class="tile">
+        <div class="tile-title">Top Tipos de Debilidad (CWE) <span class="prob-badge badge-marginal">Frec. Relativa</span></div>
+        <div class="tile-subtitle">P(CWE=x) — Distribución empírica de clasificaciones de debilidad</div>
+        <table class="data-table" id="cwe-table">
+          <thead>
+            <tr>
+              <th>CWE</th>
+              <th style="width:40%">Frecuencia</th>
+              <th class="col-cnt">N</th>
+              <th class="col-pct">%</th>
+            </tr>
+          </thead>
+          <tbody id="cwe-body"></tbody>
+        </table>
+      </div>
+      <div class="tile">
+        <div class="tile-title">Top Vendors Afectados <span class="prob-badge badge-marginal">Frec. Relativa</span></div>
+        <div class="tile-subtitle">P(Vendor=v) — Proveedores con mayor número de CVEs</div>
+        <div class="canvas-wrap-md">
+          <canvas id="chart-vendors"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interpretation of Results -->
+    <div class="section-label">Interpretación de Resultados</div>
+    <div class="tile full-row">
+      <div class="tile-title">Síntesis Probabilística — Interpretación de Resultados <span class="prob-badge badge-interp">Interpretación</span></div>
+      <div class="tile-subtitle">Conclusiones estadísticas derivadas del análisis probabilístico completo del dataset NVD</div>
+      <div id="interp-display"></div>
+    </div>
+
+  </div><!-- /#dashboard -->
+</div><!-- /.nvd-main -->
+
+<footer class="nvd-footer" id="nvd-footer" style="display:none">
+  <span class="footer-source">Fuente: National Vulnerability Database (NVD) — NIST · API v2.0</span>
+  <span class="footer-gen" id="footer-gen"></span>
+</footer>
+
+<!-- ════ JavaScript ════ -->
+<script src="dashboard.js"></script>
+
+<!-- ════ AI CHATBOT ════ -->
+
+<!-- Floating Action Button -->
+<button id="chat-fab" title="Asistente IA — NVD Analyst" aria-label="Abrir chat IA">
+  <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+    <path d="M17.74 28A14 14 0 1 1 30 17.74L28 19a12 12 0 1 0-9 9z"/>
+    <path d="M21 22H11v-2h10zm0-4H11v-2h10zm-3-4h-7v-2h7z"/>
+  </svg>
+  <span class="chat-fab-badge" id="fab-badge" style="display:none">!</span>
+</button>
+
+<!-- Chat Panel -->
+<div id="chat-panel" role="dialog" aria-label="Asistente IA">
+
+  <div class="chat-header">
+    <div class="chat-header-left">
+      <div class="chat-ai-dot"></div>
+      <div>
+        <div class="chat-header-title">Analista IA- NVD</div>
+        <div class="chat-header-sub">Gemini 2.5 Flash · Probabilidad y estadistica</div>
+      </div>
+    </div>
+    <button class="chat-close-btn" id="chat-close" aria-label="Cerrar">
+      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+        <path d="M24 9.4L22.6 8 16 14.6 9.4 8 8 9.4l6.6 6.6L8 22.6 9.4 24l6.6-6.6 6.6 6.6 1.4-1.4-6.6-6.6L24 9.4z"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="chat-messages" id="chat-messages">
+    <div class="chat-msg ai">
+      <div class="chat-bubble">
+        ¡Hola! Soy tu asistente de análisis de vulnerabilidades. Tu confiable Gemini de siempre. Pero programado y personalizado para la clase de Probabilidad y estadistica. Puedo responder preguntas sobre los datos del dashboard, CVEs, métricas CVSS y ciberseguridad en general.<br/><br/>
+        <em style="color:var(--cds-text-helper);font-size:12px">Probabilidad y Estadistica -CUGDL. Equipo 4. Proyecto 1</em>
+      </div>
+      <span class="chat-msg-meta">Analista IA- NVD</span>
+    </div>
+  </div>
+
+  <div class="chat-quick-prompts" id="quick-prompts" style="display:none">
+    <button class="quick-chip" data-prompt="Explica el resultado del Teorema de Bayes: ¿cómo cambia la probabilidad de severidad CRITICAL al saber que el vector es AV:Network?">Bayes explicado</button>
+    <button class="quick-chip" data-prompt="¿Los eventos AV:Network y AC:Low son independientes según los datos? Interpreta el resultado de la prueba de independencia.">Independencia de eventos</button>
+    <button class="quick-chip" data-prompt="Interpreta los cuartiles Q1, Q2, Q3 e IQR del score CVSS3 como variable aleatoria. ¿Qué dice la distribución sobre el nivel de riesgo?">Variables aleatorias</button>
+    <button class="quick-chip" data-prompt="Dame un resumen ejecutivo completo del análisis probabilístico: axiomas, independencia, Bayes, combinatorio e interpretación de resultados.">Resumen ejecutivo</button>
+  </div>
+
+  <div class="chat-error" id="chat-error"></div>
+
+  <div class="chat-input-area">
+    <textarea
+      class="chat-textarea"
+      id="chat-input"
+      placeholder="Pregunta sobre vulnerabilidades, CVEs, CVSS..."
+      rows="1"
+      aria-label="Mensaje"
+    ></textarea>
+    <button class="chat-send-btn" id="chat-send" aria-label="Enviar">
+      <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+        <path d="M27.45 15.11l-22-11a1 1 0 0 0-1.08.12 1 1 0 0 0-.29 1L7 16 4.08 26.74A1 1 0 0 0 5 28a1 1 0 0 0 .45-.11l22-11a1 1 0 0 0 0-1.78zM6.2 24.91L8.67 15.5H19v-1H8.67L6.2 7.09 24.76 16z"/>
+      </svg>
+    </button>
+  </div>
+
+</div>
+
+<script src="chatbot.js"></script>
+
+<!-- ════ SIDEBAR OVERLAY ════ -->
+<div id="sidebar-overlay" aria-hidden="true"></div>
+
+<!-- ════ SIDEBAR ════ -->
+<nav id="sidebar" aria-label="Panel de navegación">
+
+  <!-- Header -->
+  <div class="sidebar-header">
+    <div class="sidebar-header-brand">
+      <div class="ibm-stripe-group" style="transform:scale(.75);transform-origin:left center">
+        <div class="s long"></div><div class="s short"></div>
+        <div class="s long"></div><div class="s short"></div>
+      </div>
+      <span class="sidebar-brand-text"><strong>NVD</strong> Dashboard</span>
+    </div>
+    <button id="sidebar-close" class="sidebar-close-btn" aria-label="Cerrar panel">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor">
+        <path d="M24 9.4L22.6 8 16 14.6 9.4 8 8 9.4l6.6 6.6L8 22.6 9.4 24l6.6-6.6 6.6 6.6 1.4-1.4-6.6-6.6L24 9.4z"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Tab bar -->
+  <div class="sidebar-tabs-bar" role="tablist">
+    <button class="sidebar-tab-btn active" role="tab" aria-selected="true" data-tab="nav">
+      <svg viewBox="0 0 32 32" width="13" height="13" fill="currentColor" aria-hidden="true">
+        <path d="M4 6h24v2H4zm0 9h24v2H4zm0 9h24v2H4z"/>
+      </svg>
+      Secciones
+    </button>
+    <button class="sidebar-tab-btn" role="tab" aria-selected="false" data-tab="credits">
+      <svg viewBox="0 0 32 32" width="13" height="13" fill="currentColor" aria-hidden="true">
+        <path d="M16 8a5 5 0 1 1-5 5 5 5 0 0 1 5-5m0-2a7 7 0 1 0 7 7 7 7 0 0 0-7-7zM4 28a12 12 0 0 1 24 0h2a14 14 0 0 0-28 0z"/>
+      </svg>
+      Créditos
+    </button>
+  </div>
+
+  <!-- ── Panel: Secciones ── -->
+  <div class="sidebar-panel" id="sidebar-nav-panel" role="tabpanel">
+
+    <div class="sidebar-section-label">Dashboard</div>
+    <a href="#dashboard" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M26 12l-10-9-10 9v15h7v-8h6v8h7z"/></svg>
+      Resumen General
+    </a>
+    <a href="#vuln-calc-tile" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 2a14 14 0 1 0 14 14A14 14 0 0 0 16 2zm0 26a12 12 0 1 1 12-12 12 12 0 0 1-12 12zm1-7h-2v-6h-2V13h4zm-1-10a1.5 1.5 0 1 1 1.5-1.5A1.5 1.5 0 0 1 16 11z"/></svg>
+      Calculadora de Riesgo
+    </a>
+
+    <div class="sidebar-nav-divider"></div>
+    <div class="sidebar-section-label">Probabilidad</div>
+
+    <a href="#chart-donut" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 4a12 12 0 1 0 12 12A12 12 0 0 0 16 4zm0 22a10 10 0 1 1 10-10 10 10 0 0 1-10 10z"/></svg>
+      Distribución Severidad
+    </a>
+    <a href="#chart-histogram" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M27 28V6h-8v22h-4V14H7v14H4v2h26v-2zm-14 0H9V16h4zm12 0h-4V8h4z"/></svg>
+      Histograma CVSS3
+    </a>
+    <a href="#chart-timeseries" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M27 24H5V8H3v18h24zm-6-2l-5-7-4 5-3-3-4 5h-.01L5 22h22z"/></svg>
+      Tendencia Mensual
+    </a>
+    <a href="#independence-display" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M28 6H18v2h7.17l-9.59 9.59A5.5 5.5 0 1 0 17 19a5.47 5.47 0 0 0-1.13-3.31L25 6.59V14h2V6zM11.5 28A3.5 3.5 0 1 1 15 24.5 3.5 3.5 0 0 1 11.5 28z"/></svg>
+      Independencia Eventos
+    </a>
+    <a href="#matrix-table" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 4H4v8h8zm-2 6H6V6h4zM20 4h-4v2h4V4zm6 0h-4v2h4zM12 14H4v8h8zm-2 6H6v-4h4zm10-6h-4v2h4zm6 0h-4v2h4zm-14 8h-4v2h4zm0 4h-4v2h4zm6-4h-4v2h4zm0 4h-4v2h4zm6-4h-4v2h4zm0 4h-4v2h4zm0-8h-4v2h4zm-6-4h-4v2h4z"/></svg>
+      P. Condicional / Matriz
+    </a>
+    <a href="#bayes-display" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 2C8.3 2 2 8.3 2 16s6.3 14 14 14 14-6.3 14-14S23.7 2 16 2zm0 26C9.4 28 4 22.6 4 16S9.4 4 16 4s12 5.4 12 12-5.4 12-12 12z"/><path d="M21 11h-3.5v2H21a2 2 0 0 1 0 4h-5v-2h3a1 1 0 0 0 0-2h-3v-2h3a1 1 0 0 0 0-2h-5v10h2v-4h3a4 4 0 0 0 0-8z"/></svg>
+      Teorema de Bayes
+    </a>
+    <a href="#pct-list" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M10 20.59L4.41 15 3 16.41l7 7 16-16L24.59 6z"/></svg>
+      Percentiles &amp; Cuartiles
+    </a>
+    <a href="#combo-display" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 8h4v4H8zm6 0h4v4h-4zm6 0h4v4h-4zM8 14h4v4H8zm6 0h4v4h-4zm6 0h4v4h-4zM8 20h4v4H8zm6 0h4v4h-4zm6 0h4v4h-4z"/></svg>
+      Análisis Combinatorio
+    </a>
+
+    <div class="sidebar-nav-divider"></div>
+    <div class="sidebar-section-label">Datos</div>
+
+    <a href="#cwe-table" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M26 6H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm0 18H6V8h20zm-2-2H8v-2h16zm0-4H8v-2h16zm0-4H8v-2h16z"/></svg>
+      Top CWEs
+    </a>
+    <a href="#chart-vendors" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M16 4C9.4 4 4 9.4 4 16s5.4 12 12 12 12-5.4 12-12S22.6 4 16 4zm0 2c5.5 0 10 4.5 10 10s-4.5 10-10 10S6 21.5 6 16 10.5 6 16 6z"/><path d="M16 9a7 7 0 1 0 7 7 7 7 0 0 0-7-7zm0 12a5 5 0 1 1 5-5 5 5 0 0 1-5 5z"/></svg>
+      Top Vendors
+    </a>
+    <a href="#interp-display" class="sidebar-nav-item">
+      <svg viewBox="0 0 32 32" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4 16h2a10 10 0 0 1 10-10V4A12 12 0 0 0 4 16zm22 0h2A12 12 0 0 0 16 4v2a10 10 0 0 1 10 10zm-10 6a6 6 0 0 1-6-6H8a8 8 0 0 0 8 8zm0-12a6 6 0 0 1 6 6h2a8 8 0 0 0-8-8z"/></svg>
+      Interpretación
+    </a>
+
+  </div><!-- /#sidebar-nav-panel -->
+
+  <!-- ── Panel: Créditos ── -->
+  <div class="sidebar-panel hidden" id="sidebar-credits-panel" role="tabpanel">
+
+    <div class="credits-header">
+      <div class="credits-title">Equipo de Desarrollo</div>
+      <div class="credits-sub">Probabilidad y Estadística · CUGDL · Equipo 4</div>
+    </div>
+
+    <div class="dev-cards-container">
+
+      <!-- ── Desarrollador 1 ── -->
+      <div class="dev-card">
+        <div class="dev-card-accent" style="background:#1192e8"></div>
+        <div class="dev-card-body">
+          <div class="dev-avatar-row">
+            <div class="dev-avatar" style="background:rgba(17,146,232,.12);border-color:#1192e8;color:#1192e8">
+              <!-- Reemplaza src con la ruta real de la foto -->
+              <img src="https://scontent.cdninstagram.com/v/t51.82787-19/638855020_18104678911874187_6384207615375022808_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=111&ccb=7-5&_nc_sid=f7ccc5&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy42NDAuQzMifQ%3D%3D&_nc_ohc=4i8-d4OqXX4Q7kNvwE_JwFf&_nc_oc=AdqzxwZK-QJxiG4aeOGe7e4NYxa_LaSg2kYgr2KzYnbs1f22_O2K4UY53fLyKdDk_10j8rF-bhXWnYpEptV6frZP&_nc_zt=24&_nc_ht=scontent.cdninstagram.com&_nc_gid=TkcE8knd-e9bARi1YbI1Gg&_nc_ss=7b6a8&oh=00_Af1BNT5cy-KNe9Oqdk3jaFKFpipV2H_N8wIqOfk7nbpO0A&oe=69F600C7" alt="Desarrollador 1" onerror="this.style.display='none'"/>
+              <span>D1</span>
+            </div>
+            <div>
+              <div class="dev-name">Arturo Sandoval Alvarez</div>
+              <div class="dev-role">Fullstack dev, Team leader</div>
+            </div>
+          </div>
+          <div class="dev-skills">
+            <span class="dev-skill-tag" style="color:#1192e8;border-color:#1192e8">HTML</span>
+            <span class="dev-skill-tag" style="color:#1192e8;border-color:#1192e8">CSS</span>
+            <span class="dev-skill-tag" style="color:#1192e8;border-color:#1192e8">JavaScript</span>
+            <span class="dev-skill-tag" style="color:#1192e8;border-color:#1192e8">Integracion IA</span>
+            <span class="dev-skill-tag" style="color:#1192e8;border-color:#1192e8">Integracion API </span>
+          </div>
+          <ul class="dev-contribs">
+            <li>Dashboard UI y Carbon Design System</li>
+            <li>Visualizaciones  de datos interactivas con Chart.js</li>
+            <li>Integracion con Gemini 2.5</li>
+          </ul>
+          <blockquote class="dev-quote" style="border-left-color:#1192e8">
+            "Ultrakilleate. Ultrakilleate. Ultrakilleate."
+          </blockquote>
+        </div>
+      </div>
+
+      <!-- ── Desarrollador 2 ── -->
+      <div class="dev-card">
+        <div class="dev-card-accent" style="background:#caa4ff"></div>
+        <div class="dev-card-body">
+          <div class="dev-avatar-row">
+            <div class="dev-avatar" style="background:rgba(105,41,196,.12);border-color:#caa4ff;color:#caa4ff">
+              <img src="https://scontent.cdninstagram.com/v/t51.2885-19/340010426_747127090300015_8025137141435420125_n.jpg?stp=dst-jpg_s206x206_tt6&_nc_cat=102&ccb=7-5&_nc_sid=bf7eb4&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4zMjAuQzMifQ%3D%3D&_nc_ohc=-1LpltJHlbAQ7kNvwFGs3qh&_nc_oc=AdrFkU56MZuVM-IPjXoMwZziifV4qpry45Xjw05aYjYYfDR0PIbqdDvbs0Cdn8NO-5OOXixWH-ZPi_0CkQpjLO0c&_nc_zt=24&_nc_ht=scontent.cdninstagram.com&_nc_ss=7b6a8&oh=00_Af0it_r7q0Cf4YWT1SkcQzpQS0UgqlMrrcGV003awsqbQg&oe=69F604DF" alt="Desarrollador 2" onerror="this.style.display='none'"/>
+              <span>D2</span>
+            </div>
+            <div>
+              <div class="dev-name">Johan Arellano Gallardo</div>
+              <div class="dev-role">Data Analyst &amp; Backend</div>
+            </div>
+          </div>
+          <div class="dev-skills">
+            <span class="dev-skill-tag" style="color:#caa4ff;border-color:#caa4ff">Python</span>
+            <span class="dev-skill-tag" style="color:#caa4ff;border-color:#caa4ff">NVD API</span>
+            <span class="dev-skill-tag" style="color:#caa4ff;border-color:#caa4ff">Estadística</span>
+            <span class="dev-skill-tag" style="color:#caa4ff;border-color:#caa4ff">Probabilidad</span>
+          </div>
+          <ul class="dev-contribs">
+            <li>Script de extracción NVD (nvd_fetcher.py)</li>
+            <li>Cálculos probabilísticos y Bayes</li>
+            <li>Documentacion</li>
+          </ul>
+          <blockquote class="dev-quote" style="border-left-color:#caa4ff">
+            Puro helldivers II
+          </blockquote>
+        </div>
+      </div>
+
+      <!-- ── Desarrollador 3 ── -->
+      <div class="dev-card">
+        <div class="dev-card-accent" style="background:#009d9a"></div>
+        <div class="dev-card-body">
+          <div class="dev-avatar-row">
+            <div class="dev-avatar" style="background:rgba(0,157,154,.12);border-color:#009d9a;color:#009d9a">
+              <img src="https://scontent.cdninstagram.com/v/t51.2885-19/483239489_713556811117831_6516477899162170593_n.jpg?stp=dst-jpg_s206x206_tt6&_nc_cat=109&ccb=7-5&_nc_sid=bf7eb4&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=rsdVk3OfooAQ7kNvwFpx-Q1&_nc_oc=AdoF0nXIMLVdW32FRpQ1JWFxEwBIFK5fB3JHcnW1vQ3uhODSTl7f39dZpGRuyxbS7x6c7Q0JFDwzWRM-DKZJHLMf&_nc_zt=24&_nc_ht=scontent.cdninstagram.com&_nc_ss=7b6a8&oh=00_Af1urnecnNhy1VWWvz-TeM2TWukW7CE2nFAj2z-_V54nAg&oe=69F61C03" alt="Desarrollador 3" onerror="this.style.display='none'"/>
+              <span>D3</span>
+            </div>
+            <div>
+              <div class="dev-name">Jose Angel Mendez Serrano</div>
+              <div class="dev-role">Security &amp; AI Integration</div>
+            </div>
+          </div>
+          <div class="dev-skills">
+            <span class="dev-skill-tag" style="color:#009d9a;border-color:#009d9a">Ciberseguridad</span>
+            <span class="dev-skill-tag" style="color:#009d9a;border-color:#009d9a">Documentacion API</span>
+            <span class="dev-skill-tag" style="color:#009d9a;border-color:#009d9a">Gemini AI</span>
+            <span class="dev-skill-tag" style="color:#009d9a;border-color:#009d9a">Diseño del dashboard</span>
+          </div>
+          <ul class="dev-contribs">
+            <li>Integración del chatbot Gemini AI</li>
+            <li>Calculadora de vulnerabilidad personal</li>
+            <li>Entendimiento de la API </li>
+          </ul>
+          <blockquote class="dev-quote" style="border-left-color:#009d9a">
+            "Sioke?"
+          </blockquote>
+        </div>
+      </div>
+
+    </div><!-- /.dev-cards-container -->
+  </div><!-- /#sidebar-credits-panel -->
+
+</nav><!-- /#sidebar -->
+
+<script src="sidebar.js"></script>
+</body>
+</html>
